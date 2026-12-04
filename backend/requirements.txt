@@ -2,7 +2,7 @@ fastapi
 uvicorn
 python-multipart
 torch
-transformers
+transformers>=4.57,<5
 safetensors
 Pillow
 python-dotenv

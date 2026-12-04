@@ -1,22 +1,29 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+Praman AI is a [Next.js](https://nextjs.org) image authenticity demo. The local Swin AI Image Detector runs in the browser; no external inference API or FastAPI server is used.
 
-## Getting Started
+## Prepare the local browser models
 
-First, run the development server:
+Run these commands from the repository root. The repository stores model weights with Git LFS. After cloning, hydrate the Swin weights and export the browser model to ONNX:
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```powershell
+git lfs pull
+python -m pip install -r backend\requirements.txt
+python -m pip install --no-deps -r backend\requirements-export.txt
+python backend\export_browser_models.py
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The exporter loads the Swin config from the local Hugging Face cache and reads weights from `pytorch_model.bin`; it does not download model weights. The Swin detector's AI class is class 0. Generated ONNX files are kept in `frontend/public/models/` and are intentionally excluded from Git because they are large.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Run the website
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). Upload an image for a local Swin prediction. The image is processed in the browser and is not sent to an inference API. A model AI probability below 63% is labeled AI-generated; 63% or above is labeled Real. This threshold is a configured rule and has not been calibrated against an evaluation set.
+
+The confidence values are model-specific and are not an accuracy comparison. Use a labeled evaluation set to decide which detector performs better.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 

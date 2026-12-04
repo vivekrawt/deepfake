@@ -38,12 +38,12 @@ export default function Home() {
           <div className="bg-slate-900 p-6 rounded-lg border border-slate-800">
             <div className="text-blue-500 text-4xl mb-4 font-black">2</div>
             <h3 className="text-lg font-semibold mb-2">Pattern Analysis</h3>
-            <p className="text-slate-400 text-sm">Praman AI uses machine learning (CvT-13) to analyze visual noise patterns.</p>
+            <p className="text-slate-400 text-sm">Praman uses the local Swin AI Image Detector to analyze images in your browser.</p>
           </div>
           <div className="bg-slate-900 p-6 rounded-lg border border-slate-800">
             <div className="text-blue-500 text-4xl mb-4 font-black">3</div>
             <h3 className="text-lg font-semibold mb-2">Get Prediction</h3>
-            <p className="text-slate-400 text-sm">Receive an AI-Generated/Real prediction with a confidence score.</p>
+            <p className="text-slate-400 text-sm">Get an AI-generated or real prediction using the configured 63% AI-probability threshold.</p>
           </div>
         </div>
       </section>

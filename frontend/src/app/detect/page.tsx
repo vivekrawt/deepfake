@@ -1,21 +1,38 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import {
+  AI_PROBABILITY_THRESHOLD,
+  analyzeImage,
+  DETECTORS,
+  type Detection,
+} from "@/lib/browser-inference";
+
+type ModelResult =
+  | { status: "success"; modelName: string; detection: Detection }
+  | { status: "error"; modelName: string; error: string };
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "An unexpected error occurred.";
+}
 
 export default function DetectPage() {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [result, setResult] = useState<{
-    prediction: string;
-    confidence: number;
-    risk_level: string;
-  } | null>(null);
+  const [activeModel, setActiveModel] = useState<string | null>(null);
+  const [results, setResults] = useState<ModelResult[]>([]);
   const [error, setError] = useState<string | null>(null);
-  
+
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview);
+    };
+  }, [preview]);
 
   const handleFileDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -32,7 +49,7 @@ export default function DetectPage() {
 
   const handleFileSelection = (selectedFile: File) => {
     setError(null);
-    setResult(null);
+    setResults([]);
 
     // Filter file type
     if (!selectedFile.type.startsWith("image/")) {
@@ -55,28 +72,30 @@ export default function DetectPage() {
 
     setIsLoading(true);
     setError(null);
-    setResult(null);
-
-    const formData = new FormData();
-    formData.append("file", file);
+    setResults([]);
 
     try {
-      // Connect to FastAPI backend
-      const response = await fetch("http://localhost:8000/predict", {
-        method: "POST",
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail || "Failed to analyze the image.");
+      for (const detector of DETECTORS) {
+        setActiveModel(detector.name);
+        try {
+          const detection = await analyzeImage(file, detector);
+          setResults((previous) => [
+            ...previous,
+            { status: "success", modelName: detector.name, detection },
+          ]);
+        } catch (modelError: unknown) {
+          setResults((previous) => [
+            ...previous,
+            {
+              status: "error",
+              modelName: detector.name,
+              error: getErrorMessage(modelError),
+            },
+          ]);
+        }
       }
-
-      const data = await response.json();
-      setResult(data);
-    } catch (err: any) {
-      setError(err.message || "An unexpected error occurred.");
     } finally {
+      setActiveModel(null);
       setIsLoading(false);
     }
   };
@@ -84,8 +103,12 @@ export default function DetectPage() {
   return (
     <div className="max-w-3xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="text-center space-y-2">
-        <h1 className="text-3xl font-bold">Image Authenticity Detection</h1>
-        <p className="text-slate-400">Upload an image to check if it's AI-generated or Real.</p>
+        <h1 className="text-3xl font-bold">Praman Image Detection</h1>
+        <p className="text-slate-400">
+          Powered by the Swin AI Image Detector. AI probability below{" "}
+          {AI_PROBABILITY_THRESHOLD}% is labeled AI-generated; {AI_PROBABILITY_THRESHOLD}%
+          or higher is labeled Real.
+        </p>
       </div>
 
       <Card className="bg-slate-900 border-slate-800 text-white">
@@ -115,7 +138,8 @@ export default function DetectPage() {
                   onClick={() => {
                     setFile(null);
                     setPreview(null);
-                    setResult(null);
+                    setResults([]);
+                    setError(null);
                   }}
                   className="absolute top-2 right-2 bg-slate-900/80 p-2 rounded-full hover:bg-red-500 transition text-sm"
                 >
@@ -129,9 +153,17 @@ export default function DetectPage() {
                   disabled={isLoading}
                   className="px-8 py-3 w-full sm:w-auto rounded-md bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed font-semibold transition"
                 >
-                  {isLoading ? "Analyzing..." : "Analyze Image"}
+                  {isLoading ? "Analyzing..." : "Analyze with Praman"}
                 </button>
               </div>
+              <p className="text-center text-xs text-slate-400">
+                Analysis runs in your browser. The image stays on your device; local model files may take time to load the first time.
+              </p>
+              {activeModel && (
+                <p className="text-center text-sm text-blue-300" role="status">
+                  Loading and analyzing with {activeModel}...
+                </p>
+              )}
             </div>
           )}
         </CardContent>
@@ -144,49 +176,55 @@ export default function DetectPage() {
         </div>
       )}
 
-      {/* Result Card */}
-      {result && (
-        <Card className="bg-slate-900 border-slate-800 text-white animate-in zoom-in-95">
-          <CardContent className="p-6 space-y-6">
-            <h2 className="text-xl font-semibold border-b border-slate-800 pb-2">Analysis Result</h2>
-            
-            <div className="grid sm:grid-cols-3 gap-4 text-center">
-              <div className="bg-slate-950 p-4 rounded-md border border-slate-800">
-                <div className="text-sm text-slate-400 mb-1">Prediction</div>
-                <div className={`text-xl font-bold ${result.prediction === "AI-Generated" ? "text-orange-400" : "text-green-400"}`}>
-                  {result.prediction}
-                </div>
-              </div>
-              <div className="bg-slate-950 p-4 rounded-md border border-slate-800">
-                <div className="text-sm text-slate-400 mb-1">Confidence</div>
-                <div className="text-xl font-bold text-blue-400">{result.confidence}%</div>
-              </div>
-              <div className="bg-slate-950 p-4 rounded-md border border-slate-800">
-                <div className="text-sm text-slate-400 mb-1">Risk Level</div>
-                <div className={`text-xl font-bold ${
-                  result.risk_level === "High" ? "text-red-500" : 
-                  result.risk_level === "Medium" ? "text-orange-500" : "text-green-500"
-                }`}>
-                  {result.risk_level}
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex justify-between text-sm">
-                <span>Confidence Meter</span>
-                <span>{result.confidence}%</span>
-              </div>
-              <Progress value={result.confidence} className="h-2 bg-slate-800" />
-            </div>
-
-            <div className="bg-blue-950/20 border border-blue-900/50 p-4 rounded-md text-sm text-blue-200/80">
-              <p>
-                <strong>Privacy Notice:</strong> Your uploaded image was processed only for this prediction and is not stored permanently.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+      {results.length > 0 && (
+        <div className="space-y-4">
+          <h2 className="text-xl font-semibold">Praman result</h2>
+          <div className="grid gap-4">
+            {results.map((result) => (
+              <Card
+                key={result.modelName}
+                className="bg-slate-900 border-slate-800 text-white animate-in zoom-in-95"
+              >
+                <CardContent className="p-6 space-y-4">
+                  <h3 className="font-semibold">{result.modelName}</h3>
+                  {result.status === "error" ? (
+                    <p className="text-sm text-red-300" role="alert">
+                      Could not run this model: {result.error}
+                    </p>
+                  ) : (
+                    <>
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-400">Prediction</span>
+                        <span
+                          className={`text-lg font-bold ${
+                            result.detection.prediction === "AI-Generated"
+                              ? "text-orange-400"
+                              : "text-green-400"
+                          }`}
+                        >
+                          {result.detection.prediction}
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-sm">
+                          <span>AI probability</span>
+                          <span>{result.detection.aiProbability.toFixed(1)}%</span>
+                        </div>
+                        <Progress
+                          value={result.detection.aiProbability}
+                          className="h-2 bg-slate-800"
+                        />
+                      </div>
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <p className="text-sm text-slate-400">
+            The 63% cutoff is the configured decision rule; it has not been calibrated against a labeled evaluation set.
+          </p>
+        </div>
       )}
     </div>
   );
